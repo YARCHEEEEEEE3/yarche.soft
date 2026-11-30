@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 
 test('video prepares scenes only after style selection and keeps technical output hidden',async({page})=>{
  await page.setViewportSize({width:320,height:844});
@@ -32,8 +33,16 @@ test('video prepares scenes only after style selection and keeps technical outpu
  await expect(gallery).toContainText('Прогулянка в саду');
  await expect(gallery).toContainText('00:06');
  await expect(page.getByText(/Технічний/)).toHaveCount(0);
+ const image=await readFile('public/scene/video-scenes.png');
+ await gallery.locator('input[type=file]').setInputFiles([
+  {name:'scene-01.png',mimeType:'image/png',buffer:image},
+  {name:'scene-99.png',mimeType:'image/png',buffer:image},
+ ]);
+ await expect(gallery.getByText('Додано: 1. Пропущено: 1.')).toBeVisible();
+ await expect(gallery.getByRole('img',{name:'Прогулянка в саду'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
  await page.reload();
+ await expect(gallery.getByRole('img',{name:'Прогулянка в саду'})).toBeVisible();
  await expect(gallery).toContainText('Прогулянка в саду');
  await expect(page.getByLabel('Секунд на кадр')).toHaveValue('6');
  expect(requests).toBe(1);

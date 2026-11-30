@@ -4,7 +4,7 @@ export type PlanEntry={name:string;description:string};
 export type Shot={title?:string;description:string;durationSeconds:number};
 export type Plan={characters:PlanEntry[];locations:PlanEntry[];shots:Shot[]};
 export type SceneSettings={style:string;format:'16:9'|'9:16';shotDurationSeconds:number};
-export type ScenePreparation=SceneSettings&{plan:Plan;source:string};
+export type ScenePreparation=SceneSettings&{plan:Plan;source:string;imageSetId?:string};
 export type Language='uk'|'en';
 
 export const shotDurations=[4,5,6];
