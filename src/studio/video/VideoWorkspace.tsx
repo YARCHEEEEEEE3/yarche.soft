@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,Clock,Film,Image,Layers,LoaderCircle,MapPin,Palette,Play,RotateCcw,Save,Scan,ShieldCheck,Sparkles,Square,UserRound,Users} from 'lucide-react';
+import {ArrowRight,Check,ChevronLeft,ChevronRight,Clock,Film,Image,Layers,LoaderCircle,MapPin,Palette,Play,RotateCcw,Save,Scan,ShieldCheck,Sparkles,Square,UserRound,Users} from 'lucide-react';
+import {WorkflowProjectBar} from '../WorkflowHeader';
 import type {Project} from '../projects';
 import Dialog from '../Dialog';
 import {defaultCharacters,durations,locations,newVideo,normalizeVideo,readVideoDraft,saveVideoDraft,sceneCount,shotLengths,storyboard,styles,timecode,type Scene,type VideoState} from './model';
@@ -51,7 +52,7 @@ export default function VideoWorkspace({language,selected,projects,onSelect,onCh
  const jobLabel=busy==='characters'?t.charactersLoading:busy==='scenes'?t.scenesLoading:busy==='photos'?t.photosLoading:t.animationLoading;
  const currentStage=state.phase==='setup'||state.phase==='characters'?0:state.phase==='scenes'?1:photos<count?2:3;
  return <section className="video-workspace" aria-label={t.title}>
-  <div className="video-topline"><a href="#voice"><ArrowLeft size={14}/>{t.back}</a><span>{t.step}</span>{projects.length>0&&<select aria-label={t.project} disabled={!!busy} value={selected?.id||''} onChange={e=>onSelect(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}<span className="video-demo-badge"><Sparkles size={13}/>{t.demo}</span></div>
+  <WorkflowProjectBar language={language} projects={projects} selected={selected} onSelect={onSelect} disabled={!!busy}><span className="video-demo-badge"><Sparkles size={13}/>{t.demo}</span></WorkflowProjectBar>
   <div className="video-config"><label><Clock size={15}/>{t.duration}<select aria-label={t.duration} disabled={!!busy} value={state.duration} onChange={e=>config({duration:Number(e.target.value)})}>{durations.map(d=><option key={d} value={d}>{d<60?`${d} ${t.seconds}`:`${d/60} ${t.minutes}`}</option>)}</select></label><label><Film size={15}/>{t.sceneLength}<select aria-label={t.sceneLength} disabled={!!busy} value={state.shotSeconds} onChange={e=>config({shotSeconds:Number(e.target.value)})}>{shotLengths.map(s=><option key={s} value={s}>{s} {t.seconds}</option>)}</select></label><div className="video-scene-count" title={t.planFormula}><strong>{count}</strong><span>{t.count}<small>{timecode(state.duration)} ÷ {state.shotSeconds} {t.seconds}</small></span></div><button className="video-style-picker" disabled={!!busy} onClick={()=>setModal('styles')}><VideoVisual kind="styles" index={style.image}/><span><small>{t.style}</small><strong>{style[language]}</strong></span><Palette size={20}/></button></div>
   <ol className="video-pipeline">{[{name:t.characters,icon:Users},{name:t.scenePlan,icon:Layers},{name:t.photos,icon:Image},{name:t.animation,icon:Play}].map(({name,icon:Icon},i)=><li key={name} className={i===currentStage?'is-current':i<currentStage?'is-complete':''} aria-current={i===currentStage?'step':undefined}><span>{i<currentStage?<Check size={15}/>:i+1}</span><Icon size={17}/><strong>{name}</strong></li>)}</ol>
   <p className="video-demo-description">{t.demoNote}</p>

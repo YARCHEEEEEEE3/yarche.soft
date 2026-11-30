@@ -1,11 +1,13 @@
+import type {ReactNode} from 'react';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,Download,FileText,Gauge,LoaderCircle,Mic,RefreshCw,Search,Settings2,Sparkles,X} from 'lucide-react';
 import {Blossom} from '../StudioBrand';
+import {WorkflowProjectBar} from '../studio/WorkflowHeader';
 import type {VoiceWorkspaceProps} from '../studio/VoiceWorkspace';
 import {normalizeVoice,previewText,readVoiceDraft,saveVoiceDraft} from '../studio/voiceModel';
 import {fishApi,fishErrorMessage,type KeyStatus,type FishVoice,type VoiceList} from './api';
 
-export default function FishVoiceWorkspace({language,selected,projects,onSelect,onChange,storageWarning}:VoiceWorkspaceProps){
+export default function FishVoiceWorkspace({language,selected,projects,onSelect,onChange,storageWarning,providerSwitch}:VoiceWorkspaceProps&{providerSwitch?:ReactNode}){
  const uk=language==='uk';
  const [settings,setSettings]=useState(()=>selected?.voice?normalizeVoice(selected.voice,language):readVoiceDraft(language));
  const [status,setStatus]=useState<KeyStatus|null>(null),[connecting,setConnecting]=useState(true),[connectionError,setConnectionError]=useState<unknown>(null),[retry,setRetry]=useState(0);
@@ -45,7 +47,7 @@ export default function FishVoiceWorkspace({language,selected,projects,onSelect,
  }
  function cancel(){request.current?.abort();request.current=null;setBusy(null);}
  return <section className="voice-workspace fish-workspace" aria-label={uk?'Озвучка Fish Audio':'Fish Audio voice-over'}>
-  <div className="voice-project-bar"><a href="#scripts"><ArrowLeft size={14}/>{uk?'До сценарію':'Back to script'}</a><span>{uk?'Крок 02 / 04':'Step 02 / 04'}</span>{projects.length>0&&<label><FileText size={14}/><select disabled={!!busy} aria-label={uk?'Вибери проєкт':'Choose a project'} value={selected?.id||''} onChange={e=>onSelect(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}</div>
+  <WorkflowProjectBar language={language} projects={projects} selected={selected} onSelect={onSelect} disabled={!!busy}>{providerSwitch}</WorkflowProjectBar>
   {connecting&&<p className="fish-connection" role="status"><LoaderCircle className="fish-spinner" size={17}/>{uk?'Підключаємо Fish Audio…':'Connecting to Fish Audio…'}</p>}
   {!connecting&&!ready&&<div className="fish-connection"><Mic size={24}/><div><strong>{uk?'Підключи свій голос':'Connect your voice'}</strong><p role={connectionError?'alert':undefined}>{connectionError?fishErrorMessage(connectionError,language):(uk?'Додай API-ключ Fish Audio у налаштуваннях — і можна генерувати озвучку.':'Add your Fish Audio API key in settings to generate voice-overs.')}</p><div className="fish-actions"><a href="#settings"><Settings2 size={15}/>{uk?'Налаштувати Fish Audio':'Set up Fish Audio'}</a><button onClick={()=>setRetry(value=>value+1)}><RefreshCw size={15}/>{uk?'Перевірити підключення':'Check connection'}</button></div></div></div>}
   <div className="voice-layout">

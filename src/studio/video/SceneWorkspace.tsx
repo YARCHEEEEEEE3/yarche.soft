@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Film,LoaderCircle,MapPin,Palette,Pencil,Sparkles,UserRound} from 'lucide-react';
+import {Film,LoaderCircle,MapPin,Palette,Pencil,Sparkles,UserRound} from 'lucide-react';
 import {brainApi,brainError,shotDurations,type Language,type Plan,type ScenePreparation,type Shot,type ShotDynamics} from '../../brain/api';
 import Dialog from '../Dialog';
+import {WorkflowProjectBar} from '../WorkflowHeader';
 import type {Project} from '../projects';
 import {videoCopy} from './copy';
 import {styles} from './model';
@@ -204,13 +205,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
  }
 
  return <section className="video-workspace" aria-label={t.title}>
-  <div className="video-topline">
-   <a href="#voice"><ArrowLeft size={14}/>{t.back}</a>
-   <span>{t.step}</span>
-   <select aria-label={t.project} disabled={locked} value={project.id} onChange={event=>onSelect(event.target.value)}>
-    {projects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-   </select>
-  </div>
+  <WorkflowProjectBar language={language} projects={projects} selected={project} onSelect={onSelect} disabled={locked}/>
   <div className="video-introduction"><h2>{uk?'Персонажі й локації':'Characters and locations'}</h2></div>
   <div className="video-config video-production-config">
    <button className="video-style-picker" disabled={locked} onClick={()=>setDialog('style')}>

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowRight,Check,ChevronDown,ChevronRight,FilePlus2,FileText,Film,Flower2,Mic,Sparkles,Trash2,Upload} from 'lucide-react';
+import {ArrowRight,Check,ChevronDown,FilePlus2,Flower2,Sparkles,Trash2,Upload} from 'lucide-react';
 import type {Project} from './projects';
+import {WorkflowProjectBar} from './WorkflowHeader';
 import Dialog from './Dialog';
 import {scriptCopy,scriptTemplate} from './scriptCopy';
 import './script.css';
@@ -12,7 +13,6 @@ export default function ScriptWorkspace({language,projects,selected,onSelect,onC
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{revision.current++;setError('');setDialog(null);},[selected?.id]);
  const words=(text.match(/[\p{L}\p{N}]+(?:['’ʼ-][\p{L}\p{N}]+)*/gu)||[]).length;
- const steps=[{id:'scripts',label:t.script,icon:FileText},{id:'voice',label:t.voice,icon:Mic},{id:'video',label:t.video,icon:Film},{id:'export',label:t.export,icon:Upload}];
  async function importText(file?:File){
   if(!file)return;
   setError('');
@@ -31,10 +31,9 @@ export default function ScriptWorkspace({language,projects,selected,onSelect,onC
   }catch{if(alive.current)setError(t.fileRead);}finally{if(alive.current)setReading(false);}
  }
  return <section className="script-workspace" aria-label={t.title}>
-  <nav className="script-stage-nav" aria-label={t.workflow}>{steps.map(({id,label,icon:Icon},i)=><div className="script-stage" key={id}><a href={'#'+id} aria-current={i===0?'step':undefined}><Icon size={22}/><span>{i+1}. {label}</span></a>{i<3&&<ChevronRight className="stage-arrow" size={20}/>}</div>)}</nav>
-  <div className="script-intro"><div><span className="script-eyebrow"><Flower2 size={13}/>{t.step}</span><h2><FileText size={29}/>{t.title}</h2><p>{t.subtitle}</p></div><button className="script-generate" disabled={reading} onClick={()=>setDialog('template')}><Sparkles size={20}/><span>{t.generate}<small>{t.test}</small></span><ChevronDown size={17}/></button></div>
+  <WorkflowProjectBar language={language} projects={projects} selected={selected} onSelect={onSelect} disabled={reading}><button className="script-generate" disabled={reading} onClick={()=>setDialog('template')}><Sparkles size={20}/><span>{t.generate}<small>{t.test}</small></span><ChevronDown size={17}/></button></WorkflowProjectBar>
   <div className="script-editor-card">
-   <div className="script-editor-top"><div className="script-project-picker"><FileText size={16}/>{projects.length?<select aria-label={t.project} value={selected?.id||''} disabled={reading} onChange={e=>onSelect(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<span>{t.untitled}</span>}</div><span className={'script-save-state '+(storageWarning?'memory-only':'')}><Check size={14}/>{storageWarning?t.memory:text?t.saved:t.ready}</span></div>
+   <div className="script-editor-top"><span className={'script-save-state '+(storageWarning?'memory-only':'')}><Check size={14}/>{storageWarning?t.memory:text?t.saved:t.ready}</span></div>
    <textarea ref={editor} aria-label={t.label} aria-describedby="script-editor-hint" value={text} maxLength={20000} placeholder={t.placeholder} spellCheck disabled={reading} onChange={e=>{setError('');onChange(e.target.value);}}/>
    <div className="script-editor-bottom"><span id="script-editor-hint">{text.length>=20000?t.limit:t.autoHint}</span><Flower2 size={19}/></div>
   </div>
