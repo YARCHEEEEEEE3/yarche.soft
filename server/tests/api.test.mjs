@@ -164,6 +164,11 @@ test('OpenAI keys are isolated and analysis validates structured responses witho
     result.shots.map(shot => ({ ...shot, durationSeconds: 6 })));
   assert.match(lastPayload.instructions, /exactly 6 seconds/);
   assert.match(lastPayload.instructions, /watercolor style for a 9:16 frame/);
+  assert.equal((await openai('plan', post({ ...settings, dynamics: 'bad' }))).status, 400);
+  result = { ...result, shots: result.shots.map(shot => ({ ...shot, motion: 'Повільний рух камери.' })) };
+  const calm = await (await openai('plan', post({ ...settings, dynamics: 'calm' }))).json();
+  assert.equal(calm.shots[0].motion, 'Повільний рух камери.');
+  assert.match(lastPayload.instructions, /slow, smooth camera movement/);
   result = { ...plan, shots: [{ description: '' }] };
   assert.deepEqual(await (await openai('plan', post({ script, language: 'uk' }))).json(), { code: 'OPENAI_INVALID_PLAN' });
   upstreamStatus = 401;

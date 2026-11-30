@@ -7,11 +7,11 @@ test('video reviews characters and locations, accepts a reference, and generates
  let planRequests=0,referenceRequests=0,frameRequests=0;
  await page.route('**/api/openai/plan',async route=>{
   planRequests++;
-  expect(route.request().postDataJSON()).toEqual({script,language:'uk',shotDurationSeconds:6,style:'watercolor',format:'16:9'});
+  expect(route.request().postDataJSON()).toEqual({script,language:'uk',shotDurationSeconds:6,style:'watercolor',format:'16:9',dynamics:'energetic'});
   await route.fulfill({json:{
    characters:[{name:'Акі',description:'Технічний опис героїні'}],
    locations:[{name:'Сад',description:'Технічний опис локації'}],
-   shots:[{title:'Прогулянка в саду',description:'Технічний промпт кадру',characterNames:['Акі'],locationName:'Сад',durationSeconds:6}],
+   shots:[{title:'Прогулянка в саду',description:'Технічний промпт кадру',characterNames:['Акі'],locationName:'Сад',motion:'Стрімкий проїзд камери за Акі.',durationSeconds:6}],
   }});
  });
  await page.goto('/#scripts');
@@ -25,6 +25,7 @@ test('video reviews characters and locations, accepts a reference, and generates
    expect(body.references).toHaveLength(2);
    expect(body.references[0]).not.toBe(body.references[1]);
    expect(body.prompt).toContain('character Акі, location Сад');
+   expect(body.prompt).toContain('vivid sense of action');
   }
   await route.fulfill({contentType:'image/jpeg',body:jpeg});
  });
@@ -36,6 +37,7 @@ test('video reviews characters and locations, accepts a reference, and generates
  const prepare=page.getByRole('button',{name:'Підготувати персонажів і локації'});
  await expect(prepare).toBeDisabled();
  await page.getByLabel('Секунд на кадр').selectOption('6');
+ await page.getByLabel('Динаміка кадрів').selectOption('energetic');
  await page.getByRole('button',{name:/Візуальний стиль/}).click();
  await page.getByRole('button',{name:/Акварель/}).click();
  expect(planRequests).toBe(0);
@@ -64,6 +66,7 @@ test('video reviews characters and locations, accepts a reference, and generates
  expect(frameRequests).toBe(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
  await page.reload();
+ await expect(page.getByLabel('Динаміка кадрів')).toHaveValue('energetic');
  await expect(page.getByRole('img',{name:'Акі'})).toBeVisible();
  await expect(page.getByText('Кадри згенеровано.')).toBeVisible();
  expect(planRequests).toBe(1);

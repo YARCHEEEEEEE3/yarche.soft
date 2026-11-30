@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,Film,LoaderCircle,MapPin,Palette,Pencil,Sparkles,UserRound} from 'lucide-react';
-import {brainApi,brainError,shotDurations,type Language,type Plan,type ScenePreparation,type Shot} from '../../brain/api';
+import {brainApi,brainError,shotDurations,type Language,type Plan,type ScenePreparation,type Shot,type ShotDynamics} from '../../brain/api';
 import Dialog from '../Dialog';
 import type {Project} from '../projects';
 import {videoCopy} from './copy';
@@ -16,6 +16,12 @@ type Props={
  onSelect:(id:string)=>void;
  onChange:(value:ScenePreparation)=>void;
 };
+
+const dynamicsCopy={
+ calm:{uk:'Спокійна',en:'Calm'},
+ balanced:{uk:'Збалансована',en:'Balanced'},
+ energetic:{uk:'Енергійна',en:'Energetic'},
+} satisfies Record<ShotDynamics,Record<Language,string>>;
 
 function referenceCards(plan:Plan){
  return [
@@ -37,6 +43,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
  const plan=saved?.source===project.script&&saved.format===project.format?saved.plan:undefined;
  const [styleId,setStyleId]=useState(saved?.style??'');
  const [shotDurationSeconds,setShotDurationSeconds]=useState(saved?.shotDurationSeconds??5);
+ const [dynamics,setDynamics]=useState<ShotDynamics>(saved?.dynamics??'balanced');
  const [dialog,setDialog]=useState<'style'|'confirm'|null>(null);
  const [busy,setBusy]=useState<'references'|'frames'|null>(null);
  const [error,setError]=useState<unknown>(null);
@@ -72,7 +79,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
  },[images]);
 
  const style=styles.find(item=>item.id===styleId);
- const prepared=!!plan&&saved?.style===styleId&&saved.shotDurationSeconds===shotDurationSeconds;
+ const prepared=!!plan&&saved?.style===styleId&&saved.shotDurationSeconds===shotDurationSeconds&&(saved.dynamics??'balanced')===dynamics;
  const cards=plan?referenceCards(plan):[];
  const referencesReady=cards.every(card=>images[card.key]);
  const frameCount=plan?.shots.length??0;
@@ -99,7 +106,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
  async function prepare(){
   if(!style||locked)return;
   await run('references',async signal=>{
-   const settings={style:style.id,format:project.format,shotDurationSeconds};
+   const settings={style:style.id,format:project.format,shotDurationSeconds,dynamics};
    let next=prepared?saved:undefined;
    if(!next){
     const nextPlan=await brainApi.analyze(project.script,language,settings,signal);
@@ -163,6 +170,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
     const prompt=[
      'Create one full-bleed cinematic still. Do not add text or panels.',
      shot.description,
+     dynamics==='calm'?'Use a calm, stable composition.':dynamics==='energetic'?'Use a vivid sense of action in the composition.':'Keep the composition appropriate to the action.',
      matching.length?`Match these input images in order: ${matching.map(card=>`${card.kind} ${card.name}`).join(', ')}.`:'',
     ].join(' ');
     const image=await brainApi.image({prompt,style:style.id,format:project.format,references},signal);
@@ -212,6 +220,11 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
    <label><Film size={15}/>{uk?'Секунд на кадр':'Seconds per shot'}
     <select disabled={locked} value={shotDurationSeconds} onChange={event=>setShotDurationSeconds(Number(event.target.value))}>
      {shotDurations.map(seconds=><option key={seconds} value={seconds}>{seconds} {t.seconds}</option>)}
+    </select>
+   </label>
+   <label>{uk?'Динаміка кадрів':'Shot dynamics'}
+    <select disabled={locked} value={dynamics} onChange={event=>setDynamics(event.target.value as ShotDynamics)}>
+     {(Object.keys(dynamicsCopy) as ShotDynamics[]).map(value=><option key={value} value={value}>{dynamicsCopy[value][language]}</option>)}
     </select>
    </label>
   </div>

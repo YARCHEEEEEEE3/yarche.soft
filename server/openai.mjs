@@ -10,7 +10,7 @@ const planSchema = shot => object({
   shots: list(object(shot)),
 });
 
-function validPlan(plan, withScenes) {
+function validPlan(plan, withScenes, withMotion) {
   const validText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
   const validEntries = items => Array.isArray(items) && items.length <= 40 && items.every(item =>
     item && validText(item.name, 120) && validText(item.description, 1200));
@@ -18,7 +18,8 @@ function validPlan(plan, withScenes) {
     Array.isArray(plan.shots) && plan.shots.length >= 1 && plan.shots.length <= 80 &&
     plan.shots.every(shot => shot && validText(shot.description, 1200) && (!withScenes || (validText(shot.title, 100) && Array.isArray(shot.characterNames) && shot.characterNames.length <= 40 &&
       shot.characterNames.every(name => plan.characters.some(entry => entry.name === name)) &&
-      (shot.locationName === '' || plan.locations.some(entry => entry.name === shot.locationName)))));
+      (shot.locationName === '' || plan.locations.some(entry => entry.name === shot.locationName)) &&
+      (!withMotion || validText(shot.motion, 500)))));
 }
 
 const visualStyles = new Map([
@@ -29,7 +30,14 @@ const visualStyles = new Map([
   ['comic', 'graphic novel'],
   ['pixel', 'pixel art'],
 ]);
-const sceneSchema = planSchema({ title: text, description: text, characterNames: list(text), locationName: text });
+const shotFields = { title: text, description: text, characterNames: list(text), locationName: text };
+const sceneSchema = planSchema(shotFields);
+const motionSchema = planSchema({ ...shotFields, motion: text });
+const motionStyles = new Map([
+  ['calm', 'restrained action, steady compositions and slow, smooth camera movement'],
+  ['balanced', 'a natural mix of steady and moving shots appropriate to the story'],
+  ['energetic', 'expressive compositions, decisive action and active camera movement when the scene supports it'],
+]);
 function isJpeg(bytes) {
   return bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 &&
     bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9;
@@ -85,12 +93,14 @@ export function createOpenAIClient({ model = 'gpt-4.1-mini', imageModel = 'gpt-i
         throw new ApiError(502, 'OPENAI_UNAVAILABLE');
       }
     },
-    async analyze(key, { script, language, shotDurationSeconds = 5, style, format }, signal) {
+    async analyze(key, { script, language, shotDurationSeconds = 5, style, format, dynamics }, signal) {
       if (typeof script !== 'string' || !script.trim() || script.length > 20_000 || !['uk', 'en'].includes(language)) {
         throw new ApiError(400, 'INVALID_SCRIPT');
       }
       if (![4, 5, 6].includes(shotDurationSeconds)) throw new ApiError(400, 'INVALID_SHOT_DURATION');
-      const withScenes = style !== undefined || format !== undefined;
+      const withMotion = dynamics !== undefined;
+      if (withMotion && !motionStyles.has(dynamics)) throw new ApiError(400, 'INVALID_DYNAMICS');
+      const withScenes = style !== undefined || format !== undefined || withMotion;
       if (withScenes && (!visualStyles.has(style) || !['16:9', '9:16'].includes(format))) {
         throw new ApiError(400, 'INVALID_SCENE_SETTINGS');
       }
@@ -111,10 +121,13 @@ export function createOpenAIClient({ model = 'gpt-4.1-mini', imageModel = 'gpt-i
               ...(withScenes ? [
                 `Compose each shot in ${visualStyles.get(style)} style for a ${format} frame. Give every shot a short, audience-facing title under 100 characters. In characterNames list exactly the names of characters visible in that shot, copied verbatim from characters. Set locationName to the exact matching location name or an empty string.`,
               ] : []),
+              ...(withMotion ? [
+                `Use ${motionStyles.get(dynamics)}. Describe the composition of the still in description. In motion, separately describe how the camera and subject should move within the ${shotDurationSeconds} seconds. Keep motion under 500 characters.`,
+              ] : []),
               'Cover the full script in order. Keep each description under 1200 characters.',
             ].join(' '),
             input: script,
-            text: { format: { type: 'json_schema', name: 'sakyra_plan', strict: true, schema: withScenes ? sceneSchema : legacySchema } },
+            text: { format: { type: 'json_schema', name: 'sakyra_plan', strict: true, schema: withMotion ? motionSchema : withScenes ? sceneSchema : legacySchema } },
           }),
         });
         if (response.status === 401 || response.status === 403) throw new ApiError(422, 'OPENAI_KEY_REJECTED');
@@ -125,11 +138,11 @@ export function createOpenAIClient({ model = 'gpt-4.1-mini', imageModel = 'gpt-i
         const json = output.filter(item => item.type === 'output_text').map(item => item.text).join('');
         let plan;
         try { plan = JSON.parse(json); } catch { throw new ApiError(502, 'OPENAI_INVALID_PLAN'); }
-        if (data.status !== 'completed' || !validPlan(plan, withScenes)) throw new ApiError(502, 'OPENAI_INVALID_PLAN');
+        if (data.status !== 'completed' || !validPlan(plan, withScenes, withMotion)) throw new ApiError(502, 'OPENAI_INVALID_PLAN');
         return {
           characters: plan.characters,
           locations: plan.locations,
-          shots: plan.shots.map(({ title, characterNames, locationName, description }) => ({ ...(withScenes ? { title, characterNames, locationName } : {}), description, durationSeconds: shotDurationSeconds })),
+          shots: plan.shots.map(({ title, characterNames, locationName, motion, description }) => ({ ...(withScenes ? { title, characterNames, locationName } : {}), ...(withMotion ? { motion } : {}), description, durationSeconds: shotDurationSeconds })),
         };
       } catch (error) {
         if (error instanceof ApiError) throw error;

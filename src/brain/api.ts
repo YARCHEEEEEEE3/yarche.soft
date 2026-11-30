@@ -1,9 +1,10 @@
 import {ApiError,apiJson,apiRequest} from '../apiClient';
 
 export type PlanEntry={name:string;description:string};
-export type Shot={title?:string;characterNames?:string[];locationName?:string;description:string;durationSeconds:number};
+export type Shot={title?:string;characterNames?:string[];locationName?:string;motion?:string;description:string;durationSeconds:number};
 export type Plan={characters:PlanEntry[];locations:PlanEntry[];shots:Shot[]};
-export type SceneSettings={style:string;format:'16:9'|'9:16';shotDurationSeconds:number};
+export type ShotDynamics='calm'|'balanced'|'energetic';
+export type SceneSettings={style:string;format:'16:9'|'9:16';shotDurationSeconds:number;dynamics?:ShotDynamics};
 export type ScenePreparation=SceneSettings&{plan:Plan;source:string;imageSetId?:string};
 export type Language='uk'|'en';
 
@@ -25,6 +26,7 @@ const errors:Record<string,[string,string]>={
  OPENAI_IMAGE_ACCESS:['Перевір дозвіл Images → Write для свого ключа OpenAI.','Check the Images → Write permission on your OpenAI key.'],
  OPENAI_IMAGE_REJECTED:['OpenAI відхилила запит на зображення.','OpenAI rejected the image request.'],
  OPENAI_INVALID_IMAGE:['Не вдалося отримати зображення від OpenAI.','Could not retrieve a usable image from OpenAI.'],
+ INVALID_DYNAMICS:['Обери динаміку кадрів.','Choose the shot dynamics.'],
  INVALID_SCENE_SETTINGS:['Перевір стиль і формат відео.','Check the visual style and video format.'],
  INVALID_SHOT_DURATION:['Обери 4, 5 або 6 секунд на кадр.','Select 4, 5 or 6 seconds per shot.'],
  SIGN_IN_REQUIRED:['Увійди через Google, щоб використовувати OpenAI.','Sign in with Google to use OpenAI.'],
