@@ -46,9 +46,9 @@
 .video-production-config .video-style-picker{width:auto;flex:1 1 200px}
 .video-production-config>label{flex:1 1 140px}
 .video-production-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-.video-production-scenes{display:grid;gap:8px;padding-left:2em}
-.video-production-scenes li{padding:10px 12px;border:1px solid #e2bdd0;border-radius:12px;background:#fff9fc}
-.video-production-scenes li span{float:right;margin-left:12px}
-.video-import-actions{display:grid;gap:8px;justify-items:start;margin:12px 0}
-.video-import-actions p{margin:0}
-.video-scene-import-preview{display:block;width:min(100%,320px);height:auto;max-height:240px;object-fit:contain;object-position:left;margin-top:8px;border-radius:8px}
+
+.video-review-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:12px;margin:12px 0 18px}
+.video-review-grid article{padding:8px;border:1px solid #e2bdd0;border-radius:12px;background:#fff9fc;overflow-wrap:anywhere}
+.video-review-preview{position:relative;display:grid;place-items:center;aspect-ratio:1;background:#f4e1eb;border-radius:8px;overflow:hidden;margin-bottom:6px}
+.video-review-preview img{width:100%;height:100%;object-fit:cover}
+.video-reference-edit{position:absolute;top:4px;right:4px;background:#fff9fc;border:1px solid #e2bdd0}

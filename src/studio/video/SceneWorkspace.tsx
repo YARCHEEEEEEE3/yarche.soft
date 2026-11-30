@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Film,LoaderCircle,Palette,Sparkles,Upload} from 'lucide-react';
-import {brainApi,brainError,shotDurations,type Language,type ScenePreparation} from '../../brain/api';
+import {ArrowLeft,Film,LoaderCircle,MapPin,Palette,Pencil,Sparkles,UserRound} from 'lucide-react';
+import {brainApi,brainError,shotDurations,type Language,type Plan,type ScenePreparation,type Shot} from '../../brain/api';
 import Dialog from '../Dialog';
 import type {Project} from '../projects';
 import {videoCopy} from './copy';
-import {styles,timecode} from './model';
+import {styles} from './model';
 import VideoVisual from './Visual';
-import {decodeSceneImage,sceneImages} from './sceneImages';
+import {decodeSceneImage,encodeSceneImage,resizeSceneImage,sceneImages} from './sceneImages';
 import './video.css';
 
 type Props={
@@ -17,140 +17,238 @@ type Props={
  onChange:(value:ScenePreparation)=>void;
 };
 
+function referenceCards(plan:Plan){
+ return [
+  ...plan.characters.map((entry,index)=>({...entry,key:-1-index,kind:'character' as const})),
+  ...plan.locations.map((entry,index)=>({...entry,key:-101-index,kind:'location' as const})),
+ ];
+}
+
+function usesReference(shot:Shot,reference:ReturnType<typeof referenceCards>[number]){
+ const names=reference.kind==='character'?shot.characterNames:
+  shot.locationName===undefined?undefined:[shot.locationName];
+ return names?names.includes(reference.name):
+  `${shot.title??''} ${shot.description}`.toLowerCase().includes(reference.name.toLowerCase());
+}
+
 export default function SceneWorkspace({language,project,projects,onSelect,onChange}:Props){
  const uk=language==='uk',t=videoCopy[language];
  const saved=project.scenePreparation;
- const scenes=saved?.source===project.script&&saved.format===project.format?saved.plan.shots:[];
+ const plan=saved?.source===project.script&&saved.format===project.format?saved.plan:undefined;
  const [styleId,setStyleId]=useState(saved?.style??'');
  const [shotDurationSeconds,setShotDurationSeconds]=useState(saved?.shotDurationSeconds??5);
- const [showStyles,setShowStyles]=useState(false);
- const [busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
+ const [dialog,setDialog]=useState<'style'|'confirm'|null>(null);
+ const [busy,setBusy]=useState<'references'|'frames'|null>(null);
+ const [error,setError]=useState<unknown>(null);
  const imageSetId=saved?.imageSetId??'initial';
  const [images,setImages]=useState<Record<number,Blob>>({});
  const [previews,setPreviews]=useState<Record<number,string>>({});
- const [imageNotice,setImageNotice]=useState<{text:string;error:boolean}|null>(null);
- const [importing,setImporting]=useState(false);
+ const [reading,setReading]=useState(!!plan);
+ const [uploading,setUploading]=useState(false);
+ const [uploadError,setUploadError]=useState('');
  const picker=useRef<HTMLInputElement>(null);
- const activeImport=useRef(false);
+ const referenceToReplace=useRef<number|null>(null);
+ const controller=useRef<AbortController|null>(null);
+ const uploadLock=useRef(false);
+ useEffect(()=>()=>controller.current?.abort(),[]);
+
  useEffect(()=>{
   let current=true;
-  setImages({});
-  setImageNotice(null);
-  if(scenes.length)void sceneImages(project.id,imageSetId).then(value=>{
+  if(!plan){setReading(false);return;}
+  setReading(true);
+  void sceneImages(project.id,imageSetId).then(value=>{
    if(current)setImages(value);
-  }).catch(()=>{if(current)setImageNotice({text:uk?'Не вдалося відкрити збережені картинки.':'Could not load saved images.',error:true});});
+  }).catch(()=>{
+   if(current)setUploadError(uk?'Не вдалося відкрити збережені зображення.':'Could not load saved images.');
+  }).finally(()=>{if(current)setReading(false);});
   return()=>{current=false;};
- },[project.id,imageSetId,scenes.length,uk]);
+ },[project.id,imageSetId,plan,uk]);
+
  useEffect(()=>{
-  const urls=Object.fromEntries(Object.entries(images).map(([number,blob])=>[number,URL.createObjectURL(blob)]));
+  const urls=Object.fromEntries(Object.entries(images).filter(([id])=>Number(id)<0)
+   .map(([id,blob])=>[id,URL.createObjectURL(blob)]));
   setPreviews(urls);
   return()=>Object.values(urls).forEach(url=>URL.revokeObjectURL(url));
  },[images]);
- const controller=useRef<AbortController|null>(null);
- useEffect(()=>()=>controller.current?.abort(),[]);
- const style=styles.find(item=>item.id===styleId);
- const prepared=scenes.length>0&&saved?.style===styleId&&saved.shotDurationSeconds===shotDurationSeconds;
 
- async function importImages(files:File[]){
-  if(!files.length||activeImport.current||!prepared)return;
-  activeImport.current=true;
-  setImporting(true);
-  setImageNotice(null);
-  const updates:Record<number,Blob>={};
-  let skipped=0;
-  try{
-   for(const file of files){
-    const match=/^scene-(\d+)\.(png|jpe?g|webp)$/i.exec(file.name);
-    const number=Number(match?.[1]);
-    if(!match||number<1||number>scenes.length||updates[number]||!await decodeSceneImage(file)){
-     skipped++;
-     continue;
-    }
-    updates[number]=file;
+ const style=styles.find(item=>item.id===styleId);
+ const prepared=!!plan&&saved?.style===styleId&&saved.shotDurationSeconds===shotDurationSeconds;
+ const cards=plan?referenceCards(plan):[];
+ const referencesReady=cards.every(card=>images[card.key]);
+ const frameCount=plan?.shots.length??0;
+ const generatedCount=plan?.shots.filter((_,index)=>images[index+1]).length??0;
+ const locked=!!busy||uploading||reading;
+
+ async function run(kind:'references'|'frames',work:(signal:AbortSignal)=>Promise<void>){
+  if(controller.current||uploadLock.current)return;
+  const request=new AbortController();
+  controller.current=request;
+  setBusy(kind);
+  setError(null);
+  setUploadError('');
+  try{await work(request.signal);}
+  catch(err){if(!request.signal.aborted)setError(err);}
+  finally{
+   if(controller.current===request){
+    controller.current=null;
+    setBusy(null);
    }
-   const count=Object.keys(updates).length;
-   if(count)setImages(await sceneImages(project.id,imageSetId,updates));
-   setImageNotice({
-    text:uk?`Додано: ${count}. Пропущено: ${skipped}.`:`Added: ${count}. Skipped: ${skipped}.`,
-    error:count===0,
-   });
-  }catch{
-   setImageNotice({text:uk?'Не вдалося зберегти картинки в браузері.':'Could not save images in this browser.',error:true});
-  }finally{activeImport.current=false;setImporting(false);}
+  }
  }
 
  async function prepare(){
-  if(!style||controller.current||prepared||activeImport.current)return;
-  const request=new AbortController();
-  controller.current=request;
-  setBusy(true);
-  setError(null);
-  const settings={style:style.id,format:project.format,shotDurationSeconds};
-  try{
-   const plan=await brainApi.analyze(project.script,language,settings,request.signal);
-   if(!request.signal.aborted)onChange({...settings,plan,source:project.script,imageSetId:crypto.randomUUID()});
-  }catch(err){if(!request.signal.aborted)setError(err);}
-  finally{if(!request.signal.aborted){controller.current=null;setBusy(false);}}
+  if(!style||locked)return;
+  await run('references',async signal=>{
+   const settings={style:style.id,format:project.format,shotDurationSeconds};
+   let next=prepared?saved:undefined;
+   if(!next){
+    const nextPlan=await brainApi.analyze(project.script,language,settings,signal);
+    signal.throwIfAborted();
+    next={...settings,plan:nextPlan,source:project.script,imageSetId:crypto.randomUUID()};
+    onChange(next);
+   }
+   const revision=next.imageSetId??'initial';
+   const existing=await sceneImages(project.id,revision);
+   for(const card of referenceCards(next.plan)){
+    signal.throwIfAborted();
+    if(existing[card.key])continue;
+    const subject=card.kind==='character'?'Single character reference portrait, neutral background.':'Wide location establishing reference, no people.';
+    const image=await brainApi.image({prompt:`${subject} ${card.name}: ${card.description}`,style:style.id,format:'square'},signal);
+    signal.throwIfAborted();
+    const stored=await sceneImages(project.id,revision,{[card.key]:image});
+    if(!signal.aborted)setImages(stored);
+   }
+  });
  }
 
- function cancel(){
-  controller.current?.abort();
-  controller.current=null;
-  setBusy(false);
+ async function replaceReference(file:File|undefined){
+  const key=referenceToReplace.current;
+  referenceToReplace.current=null;
+  const card=cards.find(item=>item.key===key);
+  if(!file||!prepared||!card||!plan||locked||uploadLock.current)return;
+  uploadLock.current=true;
+  setUploading(true);
+  setUploadError('');
+  try{
+   if(!await decodeSceneImage(file)){
+    setUploadError(uk?'Обери PNG, JPG або WebP до 15 МБ.':'Choose a PNG, JPG or WebP file up to 15 MB.');
+    return;
+   }
+   const updates:Record<number,Blob|null>={[card.key]:await resizeSceneImage(file,1024,1024)};
+   plan.shots.forEach((shot,index)=>{if(usesReference(shot,card))updates[index+1]=null;});
+   setImages(await sceneImages(project.id,imageSetId,updates));
+  }catch{
+   setUploadError(uk?'Не вдалося зберегти референс.':'Could not save the reference.');
+  }finally{uploadLock.current=false;setUploading(false);}
+ }
+
+ async function generate(){
+  if(!plan||!prepared||!referencesReady||!style||locked)return;
+  setDialog(null);
+  await run('frames',async signal=>{
+   const existing=await sceneImages(project.id,imageSetId);
+   const encoded=new Map<number,string>();
+   for(const [index,shot] of plan.shots.entries()){
+    signal.throwIfAborted();
+    if(existing[index+1])continue;
+    const matching=cards.filter(card=>usesReference(shot,card)&&existing[card.key]).slice(0,16);
+    const references:string[]=[];
+    for(const card of matching){
+     if(!encoded.has(card.key)){
+      const image=await resizeSceneImage(existing[card.key],768,768);
+      encoded.set(card.key,await encodeSceneImage(image));
+     }
+     references.push(encoded.get(card.key)!);
+    }
+    const prompt=[
+     'Create one full-bleed cinematic still. Do not add text or panels.',
+     shot.description,
+     matching.length?`Match these input images in order: ${matching.map(card=>`${card.kind} ${card.name}`).join(', ')}.`:'',
+    ].join(' ');
+    const image=await brainApi.image({prompt,style:style.id,format:project.format,references},signal);
+    signal.throwIfAborted();
+    const landscape=project.format==='16:9';
+    const frame=await resizeSceneImage(image,landscape?1920:1080,landscape?1080:1920);
+    signal.throwIfAborted();
+    const stored=await sceneImages(project.id,imageSetId,{[index+1]:frame});
+    if(!signal.aborted)setImages(stored);
+   }
+  });
+ }
+
+ const characterHeading=uk?'Персонажі':'Characters',locationHeading=uk?'Локації':'Locations';
+ function renderReferences(kind:'character'|'location',heading:string){
+  const visible=cards.filter(card=>card.kind===kind);
+  const Icon=kind==='character'?UserRound:MapPin;
+  return <section aria-label={heading}>
+   <h3>{heading}</h3>
+   {visible.length===0&&<p>{uk?'У сценарії не знайдено.':'None found in the script.'}</p>}
+   <div className="video-review-grid">{visible.map(card=><article key={card.key}>
+    <div className="video-review-preview">
+     {previews[card.key]?<img src={previews[card.key]} alt={card.name}/>:<Icon size={34} aria-hidden="true"/>}
+     {kind==='character'&&<button type="button" className="icon-button video-reference-edit" disabled={locked}
+      aria-label={uk?`Завантажити референс: ${card.name}`:`Upload reference: ${card.name}`}
+      onClick={()=>{referenceToReplace.current=card.key;picker.current?.click();}}><Pencil size={16}/></button>}
+    </div>
+    <strong>{card.name}</strong>
+   </article>)}</div>
+  </section>;
  }
 
  return <section className="video-workspace" aria-label={t.title}>
   <div className="video-topline">
    <a href="#voice"><ArrowLeft size={14}/>{t.back}</a>
    <span>{t.step}</span>
-   <select aria-label={t.project} disabled={busy||importing} value={project.id} onChange={event=>onSelect(event.target.value)}>
+   <select aria-label={t.project} disabled={locked} value={project.id} onChange={event=>onSelect(event.target.value)}>
     {projects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
    </select>
   </div>
-  <div className="video-introduction"><h2>{uk?'Сцени':'Scenes'}</h2></div>
+  <div className="video-introduction"><h2>{uk?'Персонажі й локації':'Characters and locations'}</h2></div>
   <div className="video-config video-production-config">
-   <button className="video-style-picker" disabled={busy||importing} onClick={()=>setShowStyles(true)}>
+   <button className="video-style-picker" disabled={locked} onClick={()=>setDialog('style')}>
     {style&&<VideoVisual kind="styles" index={style.image}/>}
     <span><small>{t.style}</small><strong>{style?.[language]??t.styles}</strong></span><Palette size={20}/>
    </button>
    <label><Film size={15}/>{uk?'Секунд на кадр':'Seconds per shot'}
-    <select disabled={busy||importing} value={shotDurationSeconds} onChange={event=>setShotDurationSeconds(Number(event.target.value))}>
+    <select disabled={locked} value={shotDurationSeconds} onChange={event=>setShotDurationSeconds(Number(event.target.value))}>
      {shotDurations.map(seconds=><option key={seconds} value={seconds}>{seconds} {t.seconds}</option>)}
     </select>
    </label>
   </div>
-  <div className="video-start-panel video-production-actions">
-   <button className="video-action" disabled={busy||importing||!style||prepared} onClick={()=>void prepare()}>
-    {busy?<LoaderCircle className="video-spinner" size={18}/>:<Sparkles size={18}/>}
-    {uk?'Підготувати сцени':'Prepare scenes'}
+  {(!prepared||!referencesReady)&&<div className="video-start-panel video-production-actions">
+   <button className="video-action" disabled={locked||!style} onClick={()=>void prepare()}>
+    <Sparkles size={18}/>{uk?'Підготувати персонажів і локації':'Prepare characters and locations'}
    </button>
-   {busy&&<><span role="status">{uk?'Готуємо сцени…':'Preparing scenes…'}</span><button className="studio-secondary" onClick={cancel}>{t.cancel}</button></>}
-   {prepared&&<span role="status">{uk?'Сцени готові':'Scenes ready'}</span>}
-  </div>
+   <p>{uk?'Підготовка референсів використовує API OpenAI.':'Preparing references uses the OpenAI API.'}</p>
+  </div>}
+  {busy&&<div className="video-production-actions">
+   <span role="status"><LoaderCircle className="video-spinner" size={16}/> {busy==='references'?
+    (uk?'Готуємо референси…':'Preparing references…'):`${uk?'Генеруємо кадри':'Generating frames'}: ${generatedCount} / ${frameCount}`}</span>
+   <button className="studio-secondary" onClick={()=>controller.current?.abort()}>{t.cancel}</button>
+  </div>}
   {error!=null&&<div className="script-file-error" role="alert"><p>{brainError(error,language)}</p><a href="#settings">{uk?'Налаштування OpenAI':'OpenAI settings'}</a></div>}
-  {!!scenes.length&&<section aria-label={t.sceneGallery}>
-   <h3>{t.sceneGallery} · {scenes.length}</h3>
-   {!prepared&&<p>{uk?'Показано сцени з попередніми налаштуваннями.':'Showing scenes from the previous settings.'}</p>}
-   <div className="video-import-actions">
-    <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={event=>{
-     const files=Array.from(event.target.files??[]);
-     event.target.value='';
-     void importImages(files);
-    }}/>
-    <button type="button" className="studio-secondary" disabled={!prepared||busy||importing} onClick={()=>picker.current?.click()}>
-     <Upload size={16}/>{uk?'Імпортувати картинки':'Import images'}
-    </button>
-    <p>{uk?'Назви файли scene-01.png, scene-02.jpg тощо. PNG, JPG або WebP до 15 МБ.':'Name files scene-01.png, scene-02.jpg and so on. PNG, JPG or WebP up to 15 MB.'}</p>
-    {imageNotice&&<p role={imageNotice.error?'alert':'status'}>{imageNotice.text}</p>}
+  {uploadError&&<p className="script-file-error" role="alert">{uploadError}</p>}
+  {prepared&&<>
+   <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event=>{
+    const file=event.target.files?.[0];event.target.value='';void replaceReference(file);
+   }}/>
+   {renderReferences('character',characterHeading)}
+   {renderReferences('location',locationHeading)}
+   <div className="video-production-actions">
+    {generatedCount===frameCount&&frameCount>0?
+     <p role="status">{uk?'Кадри згенеровано.':'Frames generated.'}</p>:
+     <button className="video-action" disabled={locked||!referencesReady} onClick={()=>setDialog('confirm')}>
+      <Sparkles size={18}/>{uk?'Підтвердити й згенерувати кадри':'Confirm and generate frames'}
+     </button>}
    </div>
-   <ol className="video-production-scenes">
-    {scenes.map((scene,index)=><li key={index}><strong>{scene.title||`${t.scene} ${index+1}`}</strong><span>{timecode(scene.durationSeconds)}</span>
-     {previews[index+1]&&<img className="video-scene-import-preview" src={previews[index+1]} loading="lazy" alt={scene.title||`${t.scene} ${index+1}`}/>}
-    </li>)}
-   </ol>
-  </section>}
-  {showStyles&&<Dialog title={t.stylesTitle} closeLabel={t.close} onClose={()=>setShowStyles(false)} className="video-style-dialog">
-   <div className="video-style-gallery">{styles.map(item=><button key={item.id} aria-pressed={styleId===item.id} onClick={()=>{setStyleId(item.id);setShowStyles(false);}}>
+  </>}
+  {dialog==='confirm'&&<Dialog title={uk?'Запустити генерацію кадрів?':'Generate frames?'} closeLabel={t.close} onClose={()=>setDialog(null)}>
+   <p>{uk?`Кадрів до генерації: ${frameCount-generatedCount}. Запити OpenAI оплачуються з твого API-балансу.`:
+    `OpenAI will generate images for ${frameCount-generatedCount} frames using your API balance.`}</p>
+   <div className="dialog-actions"><button className="studio-secondary" onClick={()=>setDialog(null)}>{t.cancel}</button><button className="studio-primary" onClick={()=>void generate()}>{uk?'Запустити генерацію':'Start generation'}</button></div>
+  </Dialog>}
+  {dialog==='style'&&<Dialog title={t.stylesTitle} closeLabel={t.close} onClose={()=>setDialog(null)} className="video-style-dialog">
+   <div className="video-style-gallery">{styles.map(item=><button key={item.id} aria-pressed={styleId===item.id} onClick={()=>{setStyleId(item.id);setDialog(null);}}>
     <VideoVisual kind="styles" index={item.image}/><span><strong>{item[language]}</strong><small>{uk?item.hintUk:item.hintEn}</small></span>
    </button>)}</div>
   </Dialog>}

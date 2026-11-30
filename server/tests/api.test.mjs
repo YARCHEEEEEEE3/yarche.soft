@@ -157,8 +157,8 @@ test('OpenAI keys are isolated and analysis validates structured responses witho
   const settings = { script, language: 'uk', style: 'watercolor', format: '9:16', shotDurationSeconds: 6 };
   assert.equal((await openai('plan', post({ ...settings, style: 'unknown' }))).status, 400);
   result = { ...plan, shots: [
-    { title: 'Вхід до саду', description: 'Акі відчиняє браму.' },
-    { title: 'Прогулянка', description: 'Акі йде до ставка.' },
+    { title: 'Вхід до саду', description: 'Акі відчиняє браму.', characterNames: ['Акі'], locationName: '' },
+    { title: 'Прогулянка', description: 'Акі йде до ставка.', characterNames: ['Акі'], locationName: '' },
   ] };
   assert.deepEqual((await (await openai('plan', post(settings))).json()).shots,
     result.shots.map(shot => ({ ...shot, durationSeconds: 6 })));
@@ -169,4 +169,34 @@ test('OpenAI keys are isolated and analysis validates structured responses witho
   upstreamStatus = 401;
   assert.deepEqual(await (await openai('plan', post({ script, language: 'uk' }))).json(), { code: 'OPENAI_KEY_REJECTED' });
   assert.deepEqual(await (await openai('key', { method: 'DELETE' })).json(), { configured: false });
+});
+
+test('image API uses the saved key and switches to image edits for supplied references', async t => {
+  const key = 'sk-fake-openai-private-key';
+  const jpeg = Buffer.from([255, 216, 255, 217]);
+  const requests = [];
+  const {request} = await fixture(t, undefined, async (url, options) => {
+    requests.push({url, options});
+    assert.equal(options.headers.Authorization, 'Bearer ' + key);
+    return Response.json({data: [{b64_json: jpeg.toString('base64')}]});
+  });
+  const post = body => ({method: 'POST', body: JSON.stringify(body)});
+  const generate = (body, user = 'a') => request('image', post(body), user, 'openai');
+  const input = {prompt: 'Акі біля саду', style: 'watercolor', format: '16:9'};
+  await request('key', {method: 'PUT', body: JSON.stringify({key})}, 'a', 'openai');
+  assert.equal((await generate(input, 'b')).status, 409);
+  assert.equal((await generate({...input, references: ['bad']})).status, 400);
+  assert.equal(requests.length, 0);
+  const base = await generate(input);
+  assert.equal(base.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await base.arrayBuffer()), jpeg);
+  assert.equal(requests[0].url, 'https://api.openai.com/v1/images/generations');
+  assert.equal(JSON.parse(requests[0].options.body).size, '2048x1152');
+  assert.equal(JSON.parse(requests[0].options.body).model, 'gpt-image-2.6-flare');
+  assert.match(JSON.parse(requests[0].options.body).prompt, /watercolor/);
+  const edited = await generate({...input, format: '9:16', references: [jpeg.toString('base64')]});
+  assert.equal(edited.status, 200);
+  assert.equal(requests[1].url, 'https://api.openai.com/v1/images/edits');
+  assert.equal(requests[1].options.body.get('size'), '1152x2048');
+  assert.deepEqual(Buffer.from(await requests[1].options.body.get('image[]').arrayBuffer()), jpeg);
 });

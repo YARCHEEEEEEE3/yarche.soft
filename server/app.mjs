@@ -33,7 +33,7 @@ export function createApiServer({ authenticate, vault, fish, openaiVault, openai
       }
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname === '/api/health' && req.method === 'GET') return json(ready ? 200 : 503, { ready, model: MODEL });
-      const openAIPath = ['/api/openai/key', '/api/openai/plan'].includes(url.pathname);
+      const openAIPath = ['/api/openai/key', '/api/openai/plan', '/api/openai/image'].includes(url.pathname);
       if (!openAIPath && !['/api/fish/key', '/api/fish/voices', '/api/fish/tts'].includes(url.pathname)) throw new ApiError(404, 'NOT_FOUND');
       const user = await authenticate(req);
       if (openAIPath ? !openaiVault || !openai : !ready) throw new ApiError(503, 'SERVER_NOT_CONFIGURED');
@@ -46,6 +46,7 @@ export function createApiServer({ authenticate, vault, fish, openaiVault, openai
       limits.set(limitId, bucket);
       if (openAIPath) {
         const keyRoute = url.pathname === '/api/openai/key';
+        const imageRoute = url.pathname === '/api/openai/image';
         if (keyRoute && req.method === 'GET') return json(200, { configured: !!await openaiVault.get(user) });
         if (!(keyRoute ? ['PUT', 'DELETE'] : ['POST']).includes(req.method)) throw new ApiError(405, 'METHOD_NOT_ALLOWED');
         const operation = limitId;
@@ -56,7 +57,7 @@ export function createApiServer({ authenticate, vault, fish, openaiVault, openai
             await openaiVault.remove(user);
             return json(200, { configured: false });
           }
-          const body = await jsonBody(req, keyRoute ? 65_536 : 128_000);
+          const body = await jsonBody(req, imageRoute ? 17_000_000 : keyRoute ? 65_536 : 128_000);
           if (keyRoute) {
             const key = typeof body.key === 'string' ? body.key.trim() : '';
             if (!/^sk-[A-Za-z0-9_-]{10,509}$/.test(key)) throw new ApiError(400, 'OPENAI_INVALID_KEY');
@@ -65,6 +66,11 @@ export function createApiServer({ authenticate, vault, fish, openaiVault, openai
           }
           const key = await openaiVault.get(user);
           if (!key) throw new ApiError(409, 'OPENAI_KEY_REQUIRED');
+          if (imageRoute) {
+            const bytes = await openai.image(key, body, abort.signal);
+            res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': bytes.length });
+            return res.end(bytes);
+          }
           return json(200, await openai.analyze(key, body, abort.signal));
         } finally { active.delete(operation); }
       }
