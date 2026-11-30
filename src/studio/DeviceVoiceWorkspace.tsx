@@ -1,6 +1,8 @@
+import type {ReactNode} from 'react';
 import {useState} from 'react';
-import {ArrowLeft,ArrowRight,AudioLines,Calendar,Check,Clock,FileText,Gauge,Globe,Info,Mic,Play,SlidersHorizontal,Smile,Sparkles,Square,UserRound} from 'lucide-react';
+import {ArrowRight,AudioLines,Calendar,Check,Clock,FileText,Gauge,Globe,Info,Mic,Play,SlidersHorizontal,Smile,Sparkles,Square,UserRound} from 'lucide-react';
 import {Blossom} from '../StudioBrand';
+import {WorkflowProjectBar} from './WorkflowHeader';
 import type {Project} from './projects';
 import {normalizeVoice,previewText,readVoiceDraft,saveVoiceDraft,voiceProfiles,type VoiceSettings} from './voiceModel';
 import {voiceCopy} from './voiceCopy';
@@ -12,7 +14,7 @@ type Profile=typeof voiceProfiles[number];
 function Avatar({profile}:{profile:Profile}){return <span className={'voice-avatar voice-avatar-'+profile.avatar} aria-hidden="true"/>;}
 function Wave({active=false}:{active?:boolean}){return <span className={'voice-wave '+(active?'is-playing':'')} aria-hidden="true">{Array.from({length:29},(_,i)=><i key={i} style={{height:(5+((i*13+7)%21))+'px',animationDelay:(i%7*-.13)+'s'}}/>)}</span>;}
 
-export default function VoiceWorkspace({language,selected,projects,onSelect,onChange,storageWarning}:{language:'uk'|'en';selected?:Project;projects:Project[];onSelect:(id:string)=>void;onChange:(value:VoiceSettings)=>void;storageWarning:boolean}){
+export default function VoiceWorkspace({language,selected,projects,onSelect,onChange,storageWarning,providerSwitch}:{language:'uk'|'en';selected?:Project;projects:Project[];onSelect:(id:string)=>void;onChange:(value:VoiceSettings)=>void;storageWarning:boolean;providerSwitch?:ReactNode}){
  const t=voiceCopy[language];
  const [settings,setSettings]=useState(()=>selected?.voice?normalizeVoice(selected.voice,language):readVoiceDraft(language));
  const [gender,setGender]=useState('all'),[age,setAge]=useState('all'),[mood,setMood]=useState('all'),[modal,setModal]=useState(false),[storageError,setStorageError]=useState(false);
@@ -27,7 +29,7 @@ export default function VoiceWorkspace({language,selected,projects,onSelect,onCh
  function tags(p:Profile){return <span className="voice-tags"><span><UserRound size={10}/>{t[p.gender]}</span><span>{t[p.age]}</span><span className={'mood-'+p.mood}>{t[p.mood]}</span></span>;}
  const unavailable=!audio.supported?t.noSpeech:!available.length?t.unavailable:!settings.preview.trim()?t.emptyPreview:null;
  return <section className="voice-workspace" aria-label={t.title}>
-  <div className="voice-project-bar"><a href="#scripts"><ArrowLeft size={14}/>{t.back}</a><span>{t.step}</span>{projects.length>0&&<label><FileText size={14}/><select aria-label={t.chooseProject} value={selected?.id||''} onChange={e=>onSelect(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}</div>
+  <WorkflowProjectBar language={language} projects={projects} selected={selected} onSelect={onSelect}>{providerSwitch}</WorkflowProjectBar>
   <div className="voice-layout">
    <div className="voice-library-column">
     <div className="voice-filters">
