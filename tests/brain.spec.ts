@@ -49,6 +49,8 @@ test('video reviews characters and locations, accepts a reference, and generates
  await expect(page.getByRole('img',{name:'Акі'})).toBeVisible();
  await expect(page.getByRole('img',{name:'Сад'})).toBeVisible();
  await expect(page.getByText(/Технічний|Прогулянка в саду/)).toHaveCount(0);
+ const frames=page.getByRole('region',{name:'Готові кадри'});
+ await expect(frames).toHaveCount(0);
  const image=await readFile('public/scene/video-scenes.png');
  const chooser=page.waitForEvent('filechooser');
  const edit=page.getByRole('button',{name:'Завантажити референс: Акі'});
@@ -63,9 +65,17 @@ test('video reviews characters and locations, accepts a reference, and generates
  await confirm.click();
  await dialog.getByRole('button',{name:'Запустити генерацію'}).click();
  await expect(page.getByText('Кадри згенеровано.')).toBeVisible();
+ const rendered=frames.getByRole('img',{name:'Прогулянка в саду'});
+ await expect(rendered).toBeVisible();
+ await expect.poll(()=>rendered.evaluate((image:HTMLImageElement)=>[image.naturalWidth,image.naturalHeight])).toEqual([1920,1080]);
+ await expect(frames.getByText('00:06')).toBeVisible();
+ const download=page.waitForEvent('download');
+ await frames.getByRole('link',{name:'Завантажити кадр 1'}).click();
+ expect((await download).suggestedFilename()).toBe('scene-01.jpg');
  expect(frameRequests).toBe(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
  await page.reload();
+ await expect(rendered).toBeVisible();
  await expect(page.getByLabel('Динаміка кадрів')).toHaveValue('energetic');
  await expect(page.getByRole('img',{name:'Акі'})).toBeVisible();
  await expect(page.getByText('Кадри згенеровано.')).toBeVisible();

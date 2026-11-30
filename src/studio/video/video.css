@@ -48,3 +48,12 @@
 .video-review-preview{position:relative;display:grid;place-items:center;aspect-ratio:1;background:#f4e1eb;border-radius:8px;overflow:hidden;margin-bottom:6px}
 .video-review-preview img{width:100%;height:100%;object-fit:cover}
 .video-reference-edit{position:absolute;top:4px;right:4px;background:#fff9fc;border:1px solid #e2bdd0}
+
+.video-generated-frames{margin-top:20px}
+.video-generated-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.video-generated-grid article{min-width:0;overflow:hidden;border:1px solid #e2bdd0;border-radius:12px;background:#fff9fc}
+.video-generated-grid img{display:block;width:100%;max-height:320px;object-fit:contain;background:#f4e1eb}
+.video-generated-caption{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px}
+.video-generated-caption>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.video-generated-caption span{font-size:12px;color:#80546c}
+.video-generated-caption a{text-decoration:none}

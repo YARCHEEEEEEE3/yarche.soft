@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
-import {Film,LoaderCircle,MapPin,Palette,Pencil,Sparkles,UserRound} from 'lucide-react';
+import {Download,Film,LoaderCircle,MapPin,Palette,Pencil,Sparkles,UserRound} from 'lucide-react';
 import {brainApi,brainError,shotDurations,type Language,type Plan,type ScenePreparation,type Shot,type ShotDynamics} from '../../brain/api';
 import Dialog from '../Dialog';
 import {WorkflowProjectBar} from '../WorkflowHeader';
 import type {Project} from '../projects';
 import {videoCopy} from './copy';
-import {styles} from './model';
+import {styles,timecode} from './model';
 import VideoVisual from './Visual';
 import {decodeSceneImage,encodeSceneImage,resizeSceneImage,sceneImages} from './sceneImages';
 import './video.css';
@@ -48,6 +48,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
  const [dialog,setDialog]=useState<'style'|'confirm'|null>(null);
  const [busy,setBusy]=useState<'references'|'frames'|null>(null);
  const [error,setError]=useState<unknown>(null);
+ const framesHeading=uk?'Готові кадри':'Generated frames';
  const imageSetId=saved?.imageSetId??'initial';
  const [images,setImages]=useState<Record<number,Blob>>({});
  const [previews,setPreviews]=useState<Record<number,string>>({});
@@ -73,8 +74,7 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
  },[project.id,imageSetId,plan,uk]);
 
  useEffect(()=>{
-  const urls=Object.fromEntries(Object.entries(images).filter(([id])=>Number(id)<0)
-   .map(([id,blob])=>[id,URL.createObjectURL(blob)]));
+  const urls=Object.fromEntries(Object.entries(images).map(([id,blob])=>[id,URL.createObjectURL(blob)]));
   setPreviews(urls);
   return()=>Object.values(urls).forEach(url=>URL.revokeObjectURL(url));
  },[images]);
@@ -249,6 +249,25 @@ export default function SceneWorkspace({language,project,projects,onSelect,onCha
       <Sparkles size={18}/>{uk?'Підтвердити й згенерувати кадри':'Confirm and generate frames'}
      </button>}
    </div>
+   {generatedCount>0&&<section className="video-generated-frames" aria-label={framesHeading}>
+    <h3>{framesHeading}</h3>
+    <div className="video-generated-grid">{plan.shots.map((shot,index)=>{
+     const number=index+1,src=previews[number],file=images[number];
+     if(!src||!file)return null;
+     const title=shot.title||`${uk?'Кадр':'Frame'} ${number}`;
+     const extension=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+     const filename=`scene-${String(number).padStart(2,'0')}.${extension}`;
+     return <article key={number}>
+      <img src={src} alt={title} loading="lazy"/>
+      <div className="video-generated-caption">
+       <div><strong>{title}</strong><span>{timecode(shot.durationSeconds)}</span></div>
+       <a className="studio-secondary" href={src} download={filename} aria-label={uk?`Завантажити кадр ${number}`:`Download frame ${number}`}>
+        <Download size={16} aria-hidden="true"/>{uk?'Завантажити':'Download'}
+       </a>
+      </div>
+     </article>;
+    })}</div>
+   </section>}
   </>}
   {dialog==='confirm'&&<Dialog title={uk?'Запустити генерацію кадрів?':'Generate frames?'} closeLabel={t.close} onClose={()=>setDialog(null)}>
    <p>{uk?`Кадрів до генерації: ${frameCount-generatedCount}. Запити OpenAI оплачуються з твого API-балансу.`:
